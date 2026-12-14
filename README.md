@@ -94,8 +94,8 @@ methods, 404 for unknown paths, the drain path on `/readiness`, and the logging 
 
 | Stage | Trigger | What it does | Failure behaviour |
 |---|---|---|---|
-| **Test and static analysis** | every push and PR | `go mod download`, `gofmt` check, `go vet`, `go test -race` with coverage artifact | Stops pipeline; nothing is built or published |
-| **Build and publish** | push only (never PRs) | Buildx build, push `ghcr.io/…:sha-<commit>` and `:latest` on `main`, with provenance and SBOM | Stops pipeline; nothing is deployed |
+| **Test and static analysis** | every push and PR | `gofmt`, `go vet`, `go test -race` (coverage), then **klad** infra/container/secret scan (SARIF artifact) | Stops pipeline; nothing is built or published |
+| **Build and publish** | PRs: build only · push: build+publish | Buildx build; on push publishes `ghcr.io/…:sha-<commit>` and `:latest` with provenance and SBOM | PR build catches broken Dockerfiles; publish failures stop deploy |
 | **Deploy to staging** | push to `main` | `deploy/deploy.sh` over SSH, only via the protected `staging` environment | Non-zero exit fails the run; the previous container keeps serving |
 
 Workflow permissions are `contents: read` at the top level; only the publish job adds `packages: write`.
@@ -170,6 +170,16 @@ Rollback is a re-run of the pipeline on the previous commit, or manually:
 
 Full assessment, impact analysis and remediation evidence: **[security/SECURITY.md](security/SECURITY.md)**.
 
+Scanning is enforced in CI by **[klad](https://github.com/Tazorx7/klad)**, a Rust infrastructure and
+container auditor. It flags Dockerfile misconfigurations, Kubernetes issues and leaked secrets, and
+the pipeline fails on any finding. The intentional root vulnerability is excluded from the gate via
+`.kladignore` and still detected when the ignore file is bypassed:
+
+```bash
+klad                                    # clean on the shipped repo
+klad --ignore-file /dev/null            # reports DF-001 in security/Dockerfile.insecure
+```
+
 | | Insecure (demo) | Production |
 |---|---|---|
 | Runtime user | `uid=0(root)` | `uid=10001(app)` |
@@ -229,6 +239,6 @@ covered.
   pull-and-run of that exact tag. Attaching a remote host needs only `STAGING_ENABLED=true` and secrets.
 - **Base images pinned by tag, not digest:** reproducible enough for the assignment; digest pinning is
   the next step for a real environment.
-- **No vulnerability scanner in CI yet:** add Trivy or Grype as a gate before production use.
+- **Image CVE scanning (Trivy/Grype) not added yet:** klad covers Dockerfile/manifest/secret misconfiguration; CVE scanning is the next layer.
 - **Single instance:** no zero-downtime swap. Compose recreates the container; the health gate catches
   a failed start but there is a brief gap.

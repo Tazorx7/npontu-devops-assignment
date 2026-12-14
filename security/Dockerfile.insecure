@@ -17,7 +17,9 @@ FROM golang:1.25-alpine AS build
 WORKDIR /src
 COPY go.mod ./
 RUN go mod download
-COPY . .
+# Same source scope as the production build (intentionally; the only flaw is
+# the missing USER instruction).
+COPY main.go ./
 ARG VERSION=dev
 RUN CGO_ENABLED=0 GOOS=linux go build \
         -trimpath \

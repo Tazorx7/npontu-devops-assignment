@@ -55,6 +55,35 @@ jobs:
       - name: Run tests
         run: go test -race -count=1 -coverprofile=coverage.out ./...
 
+      - name: Set up Rust (klad)
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache klad binary
+        id: cache-klad
+        uses: actions/cache@v4
+        with:
+          path: ~/.cargo/bin/klad
+          key: klad-${{ runner.os }}-50c995b90002a8bc7bb07f0b1021e5ce781967c7
+
+      - name: Install klad
+        if: steps.cache-klad.outputs.cache-hit != 'true'
+        env:
+          KLAD_REV: 50c995b90002a8bc7bb07f0b1021e5ce781967c7
+        run: cargo install --git https://github.com/Tazorx7/klad --rev "$KLAD_REV" --locked
+
+      - name: Security scan (klad)
+        run: |
+          klad --ignore-file .kladignore --severity-threshold low --exit-code 1 -o table
+          klad --ignore-file .kladignore -o sarif --output-file klad.sarif
+
+      - name: Upload klad SARIF
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: klad-sarif
+          path: klad.sarif
+          retention-days: 14
+
       - name: Upload coverage
         uses: actions/upload-artifact@v7
         with:

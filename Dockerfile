@@ -9,7 +9,8 @@ WORKDIR /src
 COPY go.mod ./
 RUN go mod download
 
-COPY . .
+# Only source needed for the binary; .dockerignore remains the safety net.
+COPY main.go ./
 
 # Version is injected so the running image is traceable to a commit (FR-05).
 ARG VERSION=dev

@@ -126,7 +126,39 @@ $ podman inspect --format '{{.State.Health.Status}}' npontu-staging
 healthy
 ```
 
-## 6. Reproduce
+## 6. Security scanning (klad)
+
+[klad](https://github.com/Tazorx7/klad) (my own Rust auditor) scans the repo for Dockerfile
+misconfigurations and leaked secrets. It is wired into the CI gate and fails the run on findings.
+
+```
+$ klad --ignore-file .kladignore -o table
+
+[+] Success! No security findings detected.
+```
+
+The intentionally vulnerable demo is isolated by `.kladignore` (klad also reads it automatically).
+Scanning the full repo with the ignore file bypassed still catches the flaw, which is the point of
+the exercise:
+
+```
+$ klad --ignore-file /dev/null -o table
+
+[!] Klad found 1 security finding(s):
++----------+---------+--------------------------------+------+-----------------------------------+-----------------------------------------------------+
+| Severity | Rule ID | File                           | Line | Title                             | Remediation                                         |
++----------+---------+--------------------------------+------+-----------------------------------+-----------------------------------------------------+
+| High     | DF-001  | ./security/Dockerfile.insecure | N/A  | Missing Non-Root User Instruction | Add a non-root user near the end of the Dockerfile. |
++----------+---------+--------------------------------+------+-----------------------------------+-----------------------------------------------------+
+```
+
+Two findings from the first scan were fixed rather than suppressed: DF-003 (`COPY . .` build
+context) in the production Dockerfile, and the same pattern in the demo file. DF-001 in
+`security/Dockerfile.insecure` is the intentional vulnerability and is the only ignored finding.
+
+`klad` is installed in CI from a pinned commit and emits a SARIF artifact for each run.
+
+## 7. Reproduce
 
 ```bash
 git clone https://github.com/Tazorx7/npontu-devops-assignment
