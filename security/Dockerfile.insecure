@@ -13,7 +13,7 @@
 # It is deliberately excluded from the build context (.dockerignore) and is
 # never referenced by CI, so it cannot reach staging.
 # ---------------------------------------------------------------------------
-FROM golang:1.24-alpine AS build
+FROM golang:1.25-alpine AS build
 WORKDIR /src
 COPY go.mod ./
 RUN go mod download

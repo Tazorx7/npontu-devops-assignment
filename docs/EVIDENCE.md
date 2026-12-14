@@ -6,7 +6,7 @@ output, not a template.
 | Item | Value |
 |---|---|
 | Repository | `github.com/Tazorx7/npontu-devops-assignment` (public) |
-| Commit deployed | `4677604cca967f27b8791e63a52fbaa70c85b240` |
+| Commit deployed | `4677604cca967f27b8791e63a52fbaa70c85b240` (recorded run) |
 | Workflow runs | `49237355285` (first green), `49237960445` (current, after action bumps) |
 | Image tag | `ghcr.io/tazorx7/npontu-devops-assignment:sha-4677604cca967f27b8791e63a52fbaa70c85b240` |
 | Image digest (as pulled) | `sha256:0ac884941557f777425c6ae6dc4fa81e5c60e1761fe68908eadb7cf18e90924f` |
@@ -96,7 +96,37 @@ $ podman inspect --format '{{.Config.User}}' npontu-staging
 
 Full analysis: [security/SECURITY.md](../security/SECURITY.md).
 
-## 5. Reproduce
+## 5. Latest verified state (after dependency updates)
+
+Dependabot bumps (`golang:1.25-alpine`, `alpine:3.25`) were merged through the same protected-branch
+gate (PRs #6, #7, #9; evidence landing via #8), and the rebuilt image was redeployed and re-verified:
+
+| Item | Value |
+|---|---|
+| Commit | `d98518608ec9e183e0a201ae40a708719795e8c9` |
+| Base images | `golang:1.25-alpine` → `alpine:3.25` |
+| Tag | `ghcr.io/tazorx7/npontu-devops-assignment:sha-d98518608ec9e183e0a201ae40a708719795e8c9` |
+| Digest | `sha256:96fe67f2591b17523e528c408aa5cfbd5bdf1269c4a721b3ad732259339708fa` |
+| Health | version match verified by `deploy.sh` |
+| Identity | `uid=10001(app)`, `CapEff 0000000000000000`, `healthy` |
+
+```
+$ ./deploy/deploy.sh --local
+Health response: {"status":"ok","version":"d98518608ec9e183e0a201ae40a708719795e8c9"}
+Verified running version d98518608ec9e183e0a201ae40a708719795e8c9
+Deployment succeeded
+
+$ curl -s http://127.0.0.1:9000/
+{"application":"npontu-devops-assignment","version":"d98518608ec9e183e0a201ae40a708719795e8c9","environment":"staging","go_version":"go1.25.14","uptime_seconds":0.18}
+
+$ podman exec npontu-staging grep CapEff /proc/self/status
+CapEff:	0000000000000000
+
+$ podman inspect --format '{{.State.Health.Status}}' npontu-staging
+healthy
+```
+
+## 6. Reproduce
 
 ```bash
 git clone https://github.com/Tazorx7/npontu-devops-assignment
