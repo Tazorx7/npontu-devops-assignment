@@ -1,0 +1,3 @@
+# Intentional vulnerable example (FR-06). Kept for the security demonstration;
+# see security/SECURITY.md. The production Dockerfile must remain clean.
+file:security/Dockerfile.insecure
