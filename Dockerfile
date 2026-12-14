@@ -21,7 +21,7 @@ RUN CGO_ENABLED=0 GOOS=linux go build \
 # ---------------------------------------------------------------------------
 # Runtime stage: minimal image, dedicated non-root user (FR-07).
 # ---------------------------------------------------------------------------
-FROM alpine:3.20
+FROM alpine:3.25
 
 # Fixed UID/GID keeps the identity stable across rebuilds and lets an
 # orchestrator assert runAsNonRoot.
