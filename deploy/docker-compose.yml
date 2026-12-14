@@ -1,0 +1,31 @@
+# Staging compose file. Uploaded to the staging host by deploy/deploy.sh.
+# IMAGE_REF is required on purpose: the file fails closed instead of silently
+# running :latest when the pipeline forgot to pass a tag.
+services:
+  app:
+    image: ${IMAGE_REF:?IMAGE_REF is required}
+    container_name: npontu-staging
+    restart: unless-stopped
+    ports:
+      - "${BIND_ADDR:-127.0.0.1}:${APP_PORT:-9000}:9000"
+    environment:
+      APP_ENV: staging
+    # FR-07: minimum runtime privileges.
+    read_only: true
+    tmpfs:
+      - /tmp
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:9000/health"]
+      interval: 30s
+      timeout: 3s
+      retries: 3
+      start_period: 5s
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"

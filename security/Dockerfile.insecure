@@ -1,0 +1,35 @@
+# ---------------------------------------------------------------------------
+# INTENTIONALLY INSECURE - DEMONSTRATION ONLY. NEVER DEPLOY THIS IMAGE.
+#
+# Vulnerability (FR-06): the container runs the application as root (UID 0).
+# There is no USER instruction, so the process inherits the default root user
+# from the base image. Compare with the production Dockerfile at the repo root,
+# which drops to UID 10001.
+#
+# This file exists only so the "before" state can be built and inspected:
+#   podman build -f security/Dockerfile.insecure -t npontu-api:insecure .
+#   podman run --rm --entrypoint id npontu-api:insecure        # uid=0(root)
+#
+# It is deliberately excluded from the build context (.dockerignore) and is
+# never referenced by CI, so it cannot reach staging.
+# ---------------------------------------------------------------------------
+FROM golang:1.24-alpine AS build
+WORKDIR /src
+COPY go.mod ./
+RUN go mod download
+COPY . .
+ARG VERSION=dev
+RUN CGO_ENABLED=0 GOOS=linux go build \
+        -trimpath \
+        -ldflags="-s -w -X main.version=${VERSION}" \
+        -o /out/app .
+
+FROM alpine:3.20
+WORKDIR /app
+COPY --from=build /out/app /app/app
+
+# <-- The vulnerability: no USER instruction, no dedicated account.
+#     The process runs as root with the default capability set.
+
+EXPOSE 9000
+ENTRYPOINT ["/app/app"]

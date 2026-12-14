@@ -1,0 +1,11 @@
+.git
+.github
+deploy
+security
+bin
+*.pdf
+*.md
+.gitignore
+.dockerignore
+coverage.*
+*.log
