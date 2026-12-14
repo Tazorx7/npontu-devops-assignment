@@ -4,7 +4,8 @@ A small Go HTTP API delivered by an automated pipeline: tests and static analysi
 a multi-stage Docker image is published to GitHub Container Registry (GHCR) under a commit-SHA tag,
 and that exact image is deployed to a staging host over SSH with a health and version check.
 The repository also documents one intentionally introduced vulnerability (container running as root)
-and its remediation.
+and its remediation. Recorded end-to-end evidence from the real pipeline and staging run:
+**[docs/EVIDENCE.md](docs/EVIDENCE.md)**.
 
 ```mermaid
 flowchart LR
@@ -35,6 +36,8 @@ flowchart LR
 ├── security/
 │   ├── Dockerfile.insecure     Intentionally vulnerable image (demo only)
 │   └── SECURITY.md             Vulnerability, impact, remediation, evidence
+├── docs/
+│   └── EVIDENCE.md             Recorded pipeline and staging deployment evidence
 └── README.md
 ```
 
@@ -100,15 +103,37 @@ Actions are version-pinned and checkout does not persist credentials.
 
 ## Staging deployment
 
-### Prerequisites on the staging host
+The deploy stage has two transports, both driving the same `deploy/docker-compose.yml`:
+
+| Target | Command | Use |
+|---|---|---|
+| Workstation (podman or docker) | `./deploy/deploy.sh --local` | The staging environment for this submission. Pulls the published image and verifies it |
+| Remote Linux host over SSH | `./deploy/deploy.sh` (CI deploy job) | Production-shaped staging on a VPS |
+
+For this submission, staging is the workstation: CI publishes the image and the host pulls that
+exact tag and runs it under the hardened compose file. The SSH path is included, syntax-checked and
+fails closed without credentials; enable it in CI with `STAGING_ENABLED=true` plus the secrets below.
+
+### Staging on a workstation
+
+```bash
+export IMAGE_REF="ghcr.io/<owner>/<repo>:sha-$(git rev-parse HEAD)"
+export EXPECTED_VERSION="$(git rev-parse HEAD)"
+./deploy/deploy.sh --local
+```
+
+The version gate fails the deploy if the running container does not report the triggering commit.
+
+### Prerequisites on a remote staging host
 
 1. Docker Engine with the Compose plugin, an SSH user in the `docker` group, and `curl`
    (used by the post-deployment health check).
-2. A read-only GHCR login so the host can pull the private image:
+2. Registry access. The GHCR package is public, so the host pulls anonymously. If you make it
+   private, log in once with a read-only token:
    ```bash
    echo "<PAT with read:packages>" | docker login ghcr.io -u <github-user> --password-stdin
    ```
-   The token lives on the host only; CI never handles registry read credentials.
+   The token stays on the host; CI never handles registry read credentials.
 3. The CI public key added to `~/.ssh/authorized_keys` for the deploy user.
 
 ### Configure the repository
@@ -123,6 +148,7 @@ Create an **environment** named `staging` (Settings → Environments) and add:
 
 | Variable | Purpose | Default |
 |---|---|---|
+| `STAGING_ENABLED` | Set to `true` to enable the CI deploy job (requires the secrets below) | unset → skipped |
 | `STAGING_URL` | Shown as the deployment URL in Actions | — |
 | `STAGING_SSH_PORT` | SSH port | `22` |
 | `STAGING_APP_PORT` | Host port for the app | `9000` |
@@ -164,31 +190,20 @@ The insecure image is excluded from the Docker build context and never reference
 
 ## Verification performed
 
-```
-$ go test -race -count=1 -cover ./...
-ok  npontu-devops-assignment  1.18s  coverage: 33.3% of statements
+Full recorded output, with timestamps and commands: **[docs/EVIDENCE.md](docs/EVIDENCE.md)**.
 
-$ podman build --format docker --build-arg VERSION=local-verify -t npontu-api:local .
-Successfully tagged localhost/npontu-api:local
+| Check | Result |
+|---|---|
+| `gofmt` / `go vet` / `go test -race` | clean, passing; all handlers covered |
+| CI pipeline (runs `49237355285`, `49237960445`) | test ✓, build/publish ✓, deploy correctly skipped |
+| Published image | `ghcr.io/tazorx7/npontu-devops-assignment:sha-4677604…`, 13.9 MB |
+| Staging deploy (`deploy.sh --local`) | version match verified, container `Up (healthy)` |
+| Runtime identity | `uid=10001(app)`, `CapEff 0000000000000000`, read-only rootfs |
+| Insecure demo image | `uid=0(root)`, `CapEff 800405fb`, writes to `/app` and `/usr/local/bin` succeed |
 
-$ podman images npontu-api:local
-localhost/npontu-api:local  13.9 MB
-
-$ podman exec api-test id
-uid=10001(app) gid=10001(app) groups=10001(app)
-
-$ podman exec api-test touch /app/probe
-touch: /app/probe: Permission denied
-
-$ podman inspect --format '{{.State.Health.Status}}' api-test
-healthy
-
-$ podman exec api-insecure id        # security/Dockerfile.insecure
-uid=0(root) gid=0(root) groups=0(root),...
-```
-
-Handler coverage is complete; the 33% overall figure reflects `main()` process wiring and the
-graceful-shutdown branch, which are exercised by the container smoke test rather than unit tests.
+The 33% statement coverage figure reflects `main()` process wiring and the graceful-shutdown branch,
+which are exercised by the container run rather than unit tests; every handler and middleware path is
+covered.
 
 ## Acceptance criteria
 
@@ -208,8 +223,10 @@ graceful-shutdown branch, which are exercised by the container smoke test rather
 
 - **Alpine runtime over distroless:** 13.9 MB and keeps `wget` for the Docker health check, at the
   cost of a shell and package manager in the image. Distroless would remove both and shrink further.
-- **Compose + SSH over Kubernetes:** the PRD scopes out orchestration; this is the smallest thing that
-  is actually deployable.
+- **Compose + SSH over Kubernetes:** the assignment scopes out orchestration; one compose file serves
+  both transports, workstation (`--local`) and remote SSH.
+- **Staging on the workstation for this submission:** CI publishes the image, and deployment is the
+  pull-and-run of that exact tag. Attaching a remote host needs only `STAGING_ENABLED=true` and secrets.
 - **Base images pinned by tag, not digest:** reproducible enough for the assignment; digest pinning is
   the next step for a real environment.
 - **No vulnerability scanner in CI yet:** add Trivy or Grype as a gate before production use.
