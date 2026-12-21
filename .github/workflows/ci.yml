@@ -60,7 +60,7 @@ jobs:
 
       - name: Cache klad binary
         id: cache-klad
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: ~/.cargo/bin/klad
           key: klad-${{ runner.os }}-50c995b90002a8bc7bb07f0b1021e5ce781967c7
